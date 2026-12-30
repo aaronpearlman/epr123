@@ -1,0 +1,15 @@
+# PCIe DAQ devices location
+# This information can be found in /proc/nirlpk/lsdaq
+#
+
+# EPR signal (AI ch0), Field sweep (AO ch0) and trigger (AO ch1):
+PXI6::0::INSTR
+
+# Main field (AO ch0) and the gradients (AO ch1, ch2 and ch3):
+PXI5::0::INSTR
+
+# Analog input sensitivity and maximum sampling rate:
+
+INPUT_RANGE = 10 V
+MAXIMUM_SPEED = 3300000 samples/s (for PCIe-6374)
+#MAXIMUM_SPEED = 500000 samples/s (for PCIe-6343)

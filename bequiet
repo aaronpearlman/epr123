@@ -1,0 +1,15 @@
+#!/bin/bash
+#
+# Change hardware settings from epr0020 to bequiet system
+#
+# By DK, 2021
+#
+
+CWD=$(pwd)
+DAQ_DEVICES=$CWD/etc/daq.devices
+
+sed -e "/PXI[0-9]\+::[0-9]\+::INSTR/s/PXI6/PXI12/" -i $DAQ_DEVICES
+sed -e "/PXI[0-9]\+::[0-9]\+::INSTR/s/PXI5/PXI4/" -i $DAQ_DEVICES
+
+sed -e "/MAXIMUM_SPEED.\+PCIe-6374/s/^#*/#/" -i $DAQ_DEVICES
+sed -e "/MAXIMUM_SPEED.\+PCIe-6343/s/^#*//" -i $DAQ_DEVICES

@@ -1,0 +1,20 @@
+#!/bin/bash
+#
+# Install NI MHDDK kernel module and
+# init script for Debian 11.5 / Linux 5.10
+#
+# By DK, 2022
+#
+
+CWD=$(pwd)
+NIRLPK=$CWD/nimhddk_linuxkernel/LinuxKernel/nirlpk
+OBJDIR=$NIRLPK/objects
+
+set -e
+cd $NIRLPK/
+
+./install.sh $OBJDIR
+
+install -v $NIRLPK/nirlp /etc/init.d
+
+systemctl enable nirlp

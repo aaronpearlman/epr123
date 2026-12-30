@@ -1,0 +1,26 @@
+# Default settings for an EPR imaging experiments
+#
+
+CENTER_FIELD = auto
+
+SWEEP_WIDTH = 48 G
+
+SCAN_TIME = 4.0e-3 s
+
+NUMBER_OF_POINTS = 1800
+
+NUMBER_OF_PROJECTIONS = 16384
+
+NUMBER_OF_SCANS = 1
+
+MAXIMUM_GRADIENT = 8 G/cm
+
+GRADIENT_DISTRIBUTION = gm3d
+# sphere or gm3d, volume or hcp, cubic or spi
+
+GRADIENT_ORDER = spiral
+# ascend, descend, spiral, random, snake
+
+GRADIENT_DITHERING = 1
+# add some random noise to the gradient distribution
+# 0 - off; 1 - optimal

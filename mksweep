@@ -1,0 +1,60 @@
+#!/bin/python
+#
+
+import sys
+import os.path
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+swTime = float(sys.argv[1])
+baseFrq = 0.5 / swTime
+rlx = 43.3
+
+dir = "/usr/local/etc/sw_calib.d/"
+rspFn = np.loadtxt(dir + "sine.rsp", comments = '#', delimiter = ':')
+
+maxHrm = min(128, np.floor(rspFn[-1, 0] / baseFrq))
+harmonics = np.arange(1, maxHrm, 2)
+frequency = harmonics * baseFrq
+
+amplitude = 1 / np.interp(frequency, rspFn[:, 0], rspFn[:, 1])
+relaxation = np.exp(-0.5 * harmonics ** 2 / (rlx * rlx))
+phase = 360 * frequency * np.interp(frequency, rspFn[:, 0], rspFn[:, 2])
+
+swHrm = np.column_stack((harmonics, amplitude * relaxation, phase))
+
+fname = dir + "{:g}".format(swTime) + "s"
+
+if os.path.isfile(fname):
+    print "Sweep calibration file \"{}\" already exists".format(fname)
+    sys.exit()
+
+fl = open(fname, "w")
+
+fl.write("# This file was generated automatically\n")
+fl.write("# Consider making a proper calibration\n")
+fl.write("#\n")
+fl.write("# File format:\n")
+fl.write("# Harmonic No : Amplitude : Phase (degrees)\n")
+fl.write("#\n\n")
+
+for row in swHrm:
+    str = "{:.0f}\t:\t{:.3f}\t:\t{:.3f}\n".format(*row)
+    fl.write(str)
+
+fl.close()
+
+print "File \"{}\" has been successfully created".format(fname)
+sys.exit()
+
+fig, (ax1, ax2) = plt.subplots(2, 1)
+ax1.plot(np.log10(rspFn[1:, 0]), rspFn[1:, 1], marker = 'o', mfc = "none")
+ax1.plot(np.log10(frequency), 1 / amplitude, 'x')
+
+ax2.plot(np.log10(rspFn[1:, 0]), rspFn[1:, 2], marker = 'o', mfc = "none")
+ax2.plot(np.log10(frequency), phase / (360 * frequency), 'x')
+
+plt.show()
+
+sys.exit()

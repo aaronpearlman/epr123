@@ -1,0 +1,33 @@
+# EPR instrument calibration data
+#
+# BE VERY CAREFULL WITH THE PARAMETERS BELOW
+#
+# Although the program notifies user when the hardware limits are exceeded,
+# those warnings are generated based on the parameters listed below.
+# Providing here wrong numbers may result in permanent damage to the magnet.
+#
+
+MAIN_FIELD = 81.8 G/V
+MAXIMUM_FIELD = 600 G
+
+SWEEP_COIL = 9.88 G/V
+MAXIMUM_SWEEP = 30 G RMS
+
+X_GRADIENT = 2.11 G/cm per V
+MAXIMUM_X_GRADIENT = 25 G/cm
+
+Y_GRADIENT = 1.89 G/cm per V
+MAXIMUM_Y_GRADIENT = 25 G/cm
+
+Z_GRADIENT = 2.28 G/cm per V
+MAXIMUM_Z_GRADIENT = 25 G/cm
+
+SWEEP_OVERHEAD = 5.0 %
+#SYNC_DELAY = 65.7e-6 s (SRS Lock-In & Saturn)
+#SYNC_DELAY = 67.2e-6 s (SRS Lock-In & reentrant)
+SYNC_DELAY = 7.2e-6 s (Direct Detection)
+#SYNC_DELAY = 1.66e-6 s (Honeywell SS495A1 vs coil)
+
+#SYNC_DELAY = 140e-6 s (Triangular Lock-In 0.004s)
+#SYNC_DELAY = 251e-6 s (Triangular Lock-In 0.02s)
+#SYNC_DELAY = 1634e-6 s (Triangular Lock-In 0.1s)

@@ -1,0 +1,17 @@
+# Prologix GPIB-USB controller / EIP frequency counter
+# Serial bus device file and configuration commands
+#
+
+/dev/ttyUSB0
+
+# Prologix: controller mode, GPIB address 19, read-after-write
+
+++savecfg 0
+++mode 1
+++addr 19
+++auto 1
+
+# EIP: Band 3, Frequency limits 1.0 - 1.5 GHz,
+# Resolution 1 (10 Hz), Fast Active, Display Active
+
+B3 FL1.0G FH1.5G R1 FA DA

@@ -1,0 +1,290 @@
+diff -ru a/nimhddk_linuxkernel/LinuxKernel/nirlpk/Makefile b/nimhddk_linuxkernel/LinuxKernel/nirlpk/Makefile
+--- a/nimhddk_linuxkernel/LinuxKernel/nirlpk/Makefile	2012-09-26 11:18:47.000000000 -0400
++++ b/nimhddk_linuxkernel/LinuxKernel/nirlpk/Makefile	2022-12-22 11:22:14.400554588 -0500
+@@ -34,7 +34,7 @@
+ 
+ $(OBJDIR)/$(MODULE_TARGET) : $(SOURCES) $(OBJDIR)/Makefile
+ 	@echo ""
+-	@$(MAKE) -C $(KERNELDIRECTORY) SUBDIRS=$(PWD)/$(OBJDIR) modules
++	@$(MAKE) -C $(KERNELDIRECTORY) M=$(PWD)/$(OBJDIR) modules
+ 
+ $(OBJDIR)/%.c : %.c
+ 	@echo "$@ <- $<"
+diff -ru a/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlp b/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlp
+--- a/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlp	2012-09-26 11:18:47.000000000 -0400
++++ b/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlp	2022-12-22 11:22:14.400554588 -0500
+@@ -31,7 +31,7 @@
+ kernelMajor=`echo $kernelVersion | awk -F. '{ print $1 }'`
+ kernelMinor=`echo $kernelVersion | awk -F. '{ print $2 }'`
+ 
+-if [ "$kernelMajor" == "2" -a "$kernelMinor" == "6" -o "$kernelMajor" == "3" ]; then
++if [ "$kernelMajor" == "2" -a "$kernelMinor" == "6" -o "$kernelMajor" \> "2" ]; then
+    KERNEL_MODULE_EXTENSION=ko
+ else
+    echo "nirlp: $kernelVersion kernel not supported"
+diff -ru a/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.c b/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.c
+--- a/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.c	2012-09-26 11:18:47.000000000 -0400
++++ b/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.c	2022-12-22 11:22:14.400554588 -0500
+@@ -27,6 +27,7 @@
+ 
+ // proc file support
+ #include <linux/proc_fs.h>
++#include <linux/seq_file.h>
+ 
+ // ioctl user mode acess
+ #include <asm/uaccess.h>
+@@ -44,13 +45,8 @@
+ 
+ MODULE_AUTHOR("National Instruments Corp.");
+ 
+-#ifndef HAVE_UNLOCKED_IOCTL
+-#define nNIRLP_LOCK()
+-#define nNIRLP_UNLOCK()
+-#else
+ #define nNIRLP_LOCK() down(&nNIRLP_IOCTL_lock);
+ #define nNIRLP_UNLOCK() up(&nNIRLP_IOCTL_lock);
+-#endif
+ 
+ //
+ //  Globals
+@@ -61,11 +57,7 @@
+     .open    = nNIRLP_open,
+     .release = nNIRLP_release,
+     .mmap    = nNIRLP_mmap,
+-    #ifndef HAVE_UNLOCKED_IOCTL
+-    .ioctl   = nNIRLP_ioctl,
+-    #else
+     .unlocked_ioctl = nNIRLP_ioctl,
+-    #endif
+ };
+ 
+ #define nNIRLP_kDeviceMinorCount 256
+@@ -295,9 +287,10 @@
+ #ifndef nNIRLP_kFault
+ struct page *nNIRLP_vmaNopage(struct vm_area_struct *vma, unsigned long address, int *type)
+ #else
+-static int nNIRLP_vmaFault(struct vm_area_struct *vma, struct vm_fault *vmf)
++static vm_fault_t nNIRLP_vmaFault(struct vm_fault *vmf)
+ #endif
+ {
++    struct vm_area_struct *vma = vmf->vma;
+     struct nNIRLP_tDMA *dma = vma->vm_private_data;
+ 
+     #ifndef nNIRLP_kFault
+@@ -316,7 +309,7 @@
+     #ifndef nNIRLP_kFault
+     page =  virt_to_page( dma->address.cpu + (address - vma->vm_start) );
+     #else
+-    vmf->page =  virt_to_page( dma->address.cpu + ((unsigned long)vmf->virtual_address - vma->vm_start) );
++    vmf->page =  virt_to_page( dma->address.cpu + ((unsigned long)vmf->address - vma->vm_start) );
+     #endif
+ 
+     // nNIRLP_printDebug (" page count: %d\n", page_count(page));
+@@ -373,7 +366,7 @@
+ 
+     if (isValidBAR)
+     {
+-        vma->vm_flags |= (VM_IO | VM_RESERVED);
++        vma->vm_flags |= (VM_IO | VM_DONTEXPAND | VM_DONTDUMP);
+ 
+ #ifdef nNIRLP_kRemapPfnRange
+         if(remap_pfn_range(vma, vma->vm_start, vma->vm_pgoff,
+@@ -417,7 +410,7 @@
+ 
+     if (status >= 0)
+     {
+-        vma->vm_flags |= (VM_RESERVED | VM_LOCKED | VM_DONTCOPY | VM_DONTEXPAND);
++        vma->vm_flags |= (VM_DONTEXPAND | VM_DONTDUMP | VM_LOCKED | VM_DONTCOPY);
+     }
+ 
+     return status;
+@@ -429,11 +422,7 @@
+ // Description:  handle iocontrol commands
+ //
+ 
+-#ifndef HAVE_UNLOCKED_IOCTL
+-int nNIRLP_ioctl(struct inode *inode, struct file *filep, unsigned int cmd, unsigned long arg)
+-#else
+ long nNIRLP_ioctl(struct file *filep, unsigned int cmd, unsigned long arg)
+-#endif
+ {
+     struct nNIRLP_tDriverContext *context = (struct nNIRLP_tDriverContext *)filep->private_data;
+ 
+@@ -456,7 +445,7 @@
+     //
+     if (_IOC_DIR(cmd) & _IOC_READ)
+     {
+-        if( !access_ok(VERIFY_WRITE, (void __user *)arg, _IOC_SIZE(cmd)) )
++        if( !access_ok((void __user *)arg, _IOC_SIZE(cmd)) )
+         {
+             nNIRLP_UNLOCK();
+             return -EFAULT;
+@@ -464,7 +453,7 @@
+     }
+     if (_IOC_DIR(cmd) & _IOC_WRITE)
+     {
+-        if( !access_ok(VERIFY_READ, (void __user *)arg, _IOC_SIZE(cmd)) )
++        if( !access_ok((void __user *)arg, _IOC_SIZE(cmd)) )
+         {
+             nNIRLP_UNLOCK();
+             return -EFAULT;
+@@ -993,9 +982,8 @@
+ //               user process reads a text file with the driver's device list
+ //               information. This file is used by the osinterface
+ //
+-int nNIRLP_procRead (char *buf, char **start, off_t offset, int count, int *eof, void *data)
++static int nNIRLP_procRead (struct seq_file *seq, void *ignored)
+ {
+-    int len   = 0;
+     int index = 0;
+     struct nNIRLP_tPCIDevice *device;
+ 
+@@ -1003,7 +991,7 @@
+ 
+     list_for_each_entry(device, &nNIRLP_pciDeviceList, link)
+     {
+-        len += sprintf (buf + len, "%i %u %u %d:%d\n",
++        seq_printf (seq, "%i %u %u %d:%d\n",
+             index,
+             device->pci_device->bus->number,
+             PCI_SLOT(device->pci_device->devfn),
+@@ -1012,16 +1000,16 @@
+ 
+         ++index;
+ 
+-        if (len >= PAGE_SIZE - 100) // Support only one page of data
++        if (seq->count >= seq->size - 100) // Support only one page of data
+         {
+-            len += sprintf (buf + len, "-- no enough space to list all devices --\n");
++            seq_printf (seq, "-- no enough space to list all devices --\n");
++            break;
+         }
+     }
+ 
+     up(&nNIRLP_lock);
+ 
+-    *eof = 1;
+-    return len;
++    return 0;
+ }
+ 
+ //
+@@ -1032,35 +1020,60 @@
+ //               information. Provides a user-friendly list of detected devices.
+ //
+ 
+-int nNIRLP_procLsdaq (char *buf, char **start, off_t offset, int count, int *eof, void *data)
++static int nNIRLP_procLsdaq (struct seq_file *seq, void *ignored)
+ {
+-    int len = 0;
+     struct nNIRLP_tPCIDevice *device;
+ 
+-    len += sprintf (buf + len, "Devices detected by nirlpk:\n");
+-    len += sprintf (buf + len, "-------------------------------------\n");
++    seq_printf (seq, "Devices detected by nirlpk:\n");
++    seq_printf (seq, "-------------------------------------\n");
+ 
+     down(&nNIRLP_lock);
+ 
+     list_for_each_entry(device, &nNIRLP_pciDeviceList, link)
+     {
+-        len += sprintf (buf + len, "0x%04x        PXI%u::%u::INSTR\n",
++        seq_printf (seq, "0x%04x        PXI%u::%u::INSTR\n",
+             device->pci_device->device,
+             device->pci_device->bus->number,
+             PCI_SLOT(device->pci_device->devfn) );
+ 
+-        if (len >= PAGE_SIZE - 100) // Support only one page of data
++        if (seq->count >= seq->size - 100) // Support only one page of data
+         {
+-            len += sprintf (buf + len, "-- no enough space to list all devices --\n");
++            seq_printf (seq, "-- no enough space to list all devices --\n");
++            break;
+         }
+     }
+ 
+     up(&nNIRLP_lock);
+ 
+-    *eof = 1;
+-    return len;
++    return 0;
++}
++
++static int procRead_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, nNIRLP_procRead, NULL);
++}
++
++static int procLsdaq_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, nNIRLP_procLsdaq, NULL);
+ }
+ 
++static const struct proc_ops procRead_fops =
++{
++	.proc_open = procRead_open,
++	.proc_read = seq_read,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++static const struct proc_ops procLsdaq_fops =
++{
++	.proc_open = procLsdaq_open,
++	.proc_read = seq_read,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
+ //
+ // void nNIRLP_mkProcEntries ()
+ //
+@@ -1073,9 +1086,9 @@
+     if (NULL == nNIRLP_procDir)
+         return -ENOMEM;
+ 
+-    if (create_proc_read_entry(nNIRLP_kDriverAlias, 0, nNIRLP_procDir, nNIRLP_procRead, NULL))
++    if (proc_create(nNIRLP_kDriverAlias, 0, nNIRLP_procDir, &procRead_fops))
+     {
+-        if (create_proc_read_entry("lsdaq", 0, nNIRLP_procDir, nNIRLP_procLsdaq, NULL))
++        if (proc_create("lsdaq", 0, nNIRLP_procDir, &procLsdaq_fops))
+         {
+             return 0; // success
+         }
+diff -ru a/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.h b/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.h
+--- a/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.h	2012-09-26 11:18:47.000000000 -0400
++++ b/nimhddk_linuxkernel/LinuxKernel/nirlpk/nirlpk.h	2022-12-22 11:22:14.400554588 -0500
+@@ -44,11 +44,8 @@
+ int nNIRLP_open    (struct inode *, struct file *);
+ int nNIRLP_release (struct inode *, struct file *);
+ int nNIRLP_mmap    (struct file *, struct vm_area_struct *);
+-#ifndef HAVE_UNLOCKED_IOCTL
+-int nNIRLP_ioctl   (struct inode *, struct file *, unsigned int, unsigned long);
+-#else
+ long nNIRLP_ioctl  (struct file *, unsigned int, unsigned long);
+-#endif
++
+ /* -------------------------------------------------------------------------- */
+ 
+ //
+diff -ru a/nimhddk_linuxkernel/osiBus.h b/nimhddk_linuxkernel/osiBus.h
+--- a/nimhddk_linuxkernel/osiBus.h	2012-09-26 11:18:47.000000000 -0400
++++ b/nimhddk_linuxkernel/osiBus.h	2022-12-22 11:23:17.249004131 -0500
+@@ -205,8 +205,6 @@
+ 
+       inline ~iBus(void);
+ 
+-      tBoolean _isActive;
+-
+       // These variables will be used by every implementation of a PCI/PXI
+       // iBus. They are OS independent attributes common to all PCI/PXI boards.
+       u8* _bar[6];
+@@ -215,6 +213,8 @@
+       u32 _physBar[6];
+       u32 _isPCI;
+ 
++      tBoolean _isActive;
++
+       // This pointer points to variables which are unique to this OS and OS
+       // interface. If you port this class to another OS, or interface to the
+       // same OS differently, you will probably use it to point to different
