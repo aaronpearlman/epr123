@@ -1,0 +1,51 @@
+I've rewritten the GUI code so both graphical modes (tune and show) now open two separate windows: a graph window and a parameters window. I haven't compiled it. GTK3 isn't installed on this Mac, and the program is built for Linux and the NI DAQ hardware anyway, so it needs to be built and tried on the instrument machine.
+
+Graph window (same name as before: "EPR tuning" or "EPR projections")
+- The trace is now drawn on proper axes: magnetic field in G along the bottom, signal in V up the side, with tick labels, grid lines and a frame. The field axis runs from center field − sweep/2 to center field + sweep/2.
+- A title line shows the scan or projection number and the field range.
+- The red and blue markers, the Y-scale keys and the projection-stepping keys work as before. Clicks are now measured relative to the plotted area, not the whole window.
+
+Parameters window ("… : parameters"), placed to the right of the graph
+- Settings: mode, center field (including the auto shift), sweep width and field range, sweep time, number of points, scans or projections, acquisition time, gradient type and order, max gradient and dithering.
+- Current data: scan or projection number, and in show mode the gradient (X, Y, Z and its size) for that projection. Also the Y scale, the signal's min, max and peak-to-peak, and the field where the signal peaks.
+- Markers: X1 and X2 in G, dX, Y1 and Y2 in V, dY, and which marker is active.
+- Keys: a short list of the keyboard and mouse controls.
+- It updates after every scan, key press and click. Keys work while either window is focused, and you can select and copy the text.
+
+How closing works: Esc in either window, or closing the graph window, leaves the mode as before. Closing only the parameters window keeps the graph running.
+
+Files changed:
+- gtkFunctions.cpp: rewritten. I also fixed an old bug where show mode never removed its 100 ms timer, so a new one built up each time you opened it. Tune mode also no longer divides by zero when drawing before the first scan arrives.
+- gtkFunctions.h: new window-size settings, and gShowData takes an optional pointer to the gradient data.
+- epr123.cpp: the show command now passes the gradients so the window can display them.
+
+I saved the originals next to them as gtkFunctions.cpp.orig, gtkFunctions.h.orig and epr123.cpp.orig in case you want to compare or roll back. The Makefile needed no changes.
+
+
+
+The parameters window now opens to the left of the graph, and there's a new mode that records up to 1000 spectra, each on its own page. None of this has been compiled or run yet. This Mac doesn't have GTK3 or the NI driver sources, so it needs a build and a test on the instrument PC.
+
+Window placement: in every mode (tune, show, and the new series mode), the parameters window opens at the top left of the screen and the graph sits just to its right. The two windows together are about 1500 px wide. You can change the positions and sizes in gtkFunctions.h (WIN_X, WIN_Y, PAR_WIDTH, WIDTH).
+
+Recording spectra at the EPR: prompt:
+- series N records N single spectra (N from 1 to 1000). Each spectrum is a sweep averaged over ns scans, the same as in tune mode. Each one becomes the next page as soon as it finishes.
+  - While it records, the graph keeps jumping to the newest spectrum. If you go back to an earlier page it stays there; press End or "Last" to follow the newest again.
+  - A Stop acquisition button ends the recording early and keeps what's been recorded. Esc or Ctrl-C closes the windows and also keeps the data.
+- series show (or show -s) brings the last series back up to browse.
+- save -s [name] saves the series as a text file, series.txt by default. The header lists the settings and the time of each spectrum, followed by columns of field in G and spectrum 1 to N. numpy.loadtxt or a spreadsheet can read it directly.
+- quit saves an unsaved series as unsaved_series.txt, the same way unsaved imaging data is saved now.
+
+Moving between pages: a bar under the graph has First, Prev, a page-number box (type a number and press Enter), Next and Last. The keyboard also works:
+- Left/Right or PgUp/PgDn move one page.
+- Shift + arrow moves 10 pages, Ctrl + arrow moves 100.
+- Home and End go to the first and last page.
+
+show uses the same bar for imaging projections.
+
+The parameters window has a new Series section: spectra recorded out of requested, status, start time, elapsed time, time per spectrum and estimated time left. For the page you're viewing it shows when that spectrum was recorded and its signal min, max and peak-to-peak.
+
+Files changed: gtkFunctions.cpp and .h, epr123.cpp, eprTypes.h (new series data type and the 1000 limit), fileOps.cpp and .h (the series save), and supplement.cpp (help text). The pre-change versions are saved as *.orig. For gtkFunctions and epr123.cpp, the .orig copies are the versions from before my first round of changes.
+
+Decision for you:
+- Layout: I read "move the parameters to the left of the graph" as keeping two separate windows, since that's what you asked for before. If you'd rather have one window with the parameters panel on the left side, that's a small change.
+- Frequency per spectrum: the series doesn't log the microwave frequency for each spectrum the way an imaging run does. I can add that if you'd find it useful.
